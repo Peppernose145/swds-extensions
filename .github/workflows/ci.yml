@@ -32,23 +32,57 @@ jobs:
         run: |
           if [[ -f manifest.json ]]; then
             python3 - <<'PY'
-          import hashlib, json, pathlib, sys
+          import hashlib, json, pathlib, re, sys
+
+          def is_safe_rel(p):
+              if not isinstance(p, str) or not p or p.startswith("/"):
+                  return False
+              parts = p.split("/")
+              return ".." not in parts
+
           data = json.loads(pathlib.Path("manifest.json").read_text())
           if not isinstance(data.get("extensions"), dict):
               sys.exit("manifest.json: 'extensions' must be an object")
+
           for appid, entry in data["extensions"].items():
               if not appid.isdigit():
                   sys.exit(f"manifest.json: invalid AppID '{appid}'")
+              if not isinstance(entry, dict):
+                  sys.exit(f"manifest.json: entry for {appid} must be an object")
               etype = entry.get("type")
               if etype == "script":
-                  script = pathlib.Path(entry["script"])
+                  script_rel = entry.get("script", "")
+                  if not re.match(r"^extensions/[A-Za-z0-9._-]+\.sh$", script_rel):
+                      sys.exit(f"manifest.json: invalid script path '{script_rel}' for {appid}")
+                  script = pathlib.Path(script_rel)
                   if not script.is_file():
                       sys.exit(f"manifest.json: missing script {script}")
                   actual = hashlib.sha256(script.read_bytes()).hexdigest()
                   if entry.get("sha256") != actual:
                       sys.exit(f"manifest.json: sha256 mismatch for {script}")
               elif etype == "declarative":
-                  continue
+                  if not is_safe_rel(entry.get("dest_dir")):
+                      sys.exit(f"manifest.json: invalid dest_dir for {appid}")
+                  ops = entry.get("operations")
+                  if not isinstance(ops, list) or not ops:
+                      sys.exit(f"manifest.json: 'operations' must be a non-empty list for {appid}")
+                  for idx, op in enumerate(ops):
+                      if not isinstance(op, dict):
+                          sys.exit(f"manifest.json: operation {idx} for {appid} must be an object")
+                      action = op.get("action", "move")
+                      if action not in ("move", "copy"):
+                          sys.exit(f"manifest.json: invalid action '{action}' in {appid}[{idx}]")
+                      if not is_safe_rel(op.get("source")):
+                          sys.exit(f"manifest.json: invalid source in {appid}[{idx}]")
+                      sanitize = op.get("sanitize", "safe")
+                      if sanitize not in ("safe", "none"):
+                          sys.exit(f"manifest.json: invalid sanitize '{sanitize}' in {appid}[{idx}]")
+                      on_collision = op.get("on_collision", "suffix")
+                      if on_collision not in ("suffix", "skip", "overwrite"):
+                          sys.exit(f"manifest.json: invalid on_collision '{on_collision}' in {appid}[{idx}]")
+                      rename = op.get("rename")
+                      if rename is not None and (not isinstance(rename, str) or "/" in rename or rename in ("", ".", "..")):
+                          sys.exit(f"manifest.json: invalid rename '{rename}' in {appid}[{idx}]")
               else:
                   sys.exit(f"manifest.json: unknown type '{etype}' for {appid}")
           print("manifest.json OK")

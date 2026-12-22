@@ -32,7 +32,7 @@ if ! declare -F getgamename >/dev/null; then
             EC=$?
             if [[ $EC -ne 0 || -z "$html" ]]; then
                 debug "getgamename: AppID input was $appid, and grep exited with code $EC"
-                return 404
+                return 1
             else
                 printf '%s' "$html"
                 printf '%s' "$html" > "$SWDS_CACHEDIR/gamename/$appid"
@@ -58,7 +58,7 @@ if ! declare -F getworkshopname >/dev/null; then
             EC=$?
             if [[ $EC -ne 0 || -z "$html" ]]; then
                 debug "getworkshopname: Workshop ID input was $wsid, and grep exited with code $EC"
-                return 404
+                return 1
             else
                 printf '%s' "$html"
                 printf '%s' "$html" > "$SWDS_CACHEDIR/wsitemname/$wsid"
