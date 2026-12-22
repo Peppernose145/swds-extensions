@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Syntax check extensions with bash -n
+        run: |
+          for f in extensions/*.sh; do
+            echo "Checking $f"
+            bash -n "$f"
+          done
+
+      - name: ShellCheck (errors)
+        run: shellcheck -s bash -S error extensions/*.sh
+
+      - name: ShellCheck (warnings, advisory)
+        run: shellcheck -s bash -S warning extensions/*.sh || true
+
+      - name: Validate manifest.json if present
+        run: |
+          if [[ -f manifest.json ]]; then
+            python3 - <<'PY'
+          import hashlib, json, pathlib, sys
+          data = json.loads(pathlib.Path("manifest.json").read_text())
+          if not isinstance(data.get("extensions"), dict):
+              sys.exit("manifest.json: 'extensions' must be an object")
+          for appid, entry in data["extensions"].items():
+              if not appid.isdigit():
+                  sys.exit(f"manifest.json: invalid AppID '{appid}'")
+              etype = entry.get("type")
+              if etype == "script":
+                  script = pathlib.Path(entry["script"])
+                  if not script.is_file():
+                      sys.exit(f"manifest.json: missing script {script}")
+                  actual = hashlib.sha256(script.read_bytes()).hexdigest()
+                  if entry.get("sha256") != actual:
+                      sys.exit(f"manifest.json: sha256 mismatch for {script}")
+              elif etype == "declarative":
+                  continue
+              else:
+                  sys.exit(f"manifest.json: unknown type '{etype}' for {appid}")
+          print("manifest.json OK")
+          PY
+          fi

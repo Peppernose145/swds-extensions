@@ -1,0 +1,67 @@
+name: Generate Manifest
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'extensions/game-*.sh'
+      - '.github/workflows/generate-manifest.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update manifest.json with script SHA-256 hashes
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re
+
+          manifest_path = pathlib.Path("manifest.json")
+          if manifest_path.is_file():
+              manifest = json.loads(manifest_path.read_text())
+          else:
+              manifest = {"version": 1, "extensions": {}}
+
+          extensions = manifest.setdefault("extensions", {})
+          # Preserve existing declarative entries; rebuild script entries from disk
+          new_extensions = {
+              k: v for k, v in extensions.items()
+              if isinstance(v, dict) and v.get("type") == "declarative"
+          }
+
+          pattern = re.compile(r"^game-(\d+)\.sh$")
+          for path in sorted(pathlib.Path("extensions").glob("game-*.sh")):
+              match = pattern.match(path.name)
+              if not match:
+                  continue
+              appid = match.group(1)
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              new_extensions[appid] = {
+                  "type": "script",
+                  "script": path.as_posix(),
+                  "sha256": digest,
+              }
+
+          manifest["version"] = 1
+          manifest["extensions"] = dict(sorted(new_extensions.items()))
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+
+      - name: Commit manifest.json if changed
+        run: |
+          if git diff --quiet manifest.json 2>/dev/null && ! git ls-files --others --exclude-standard | grep -qx manifest.json; then
+            echo "manifest.json is up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Update manifest.json [skip ci]"
+          git push
