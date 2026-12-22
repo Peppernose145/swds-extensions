@@ -1,5 +1,5 @@
 # swds-extensions
-Game-specific extension repository for SWDS.
+Game-specific extension repository for SWDS. As of 12/21/26, this project is now AI-assisted, using Gemini (via Antigravity). Might get other AIs involved if needed.
 
 # About
 These extensions extend the behavior of SWDS by organizing downloaded Workshop files before and after a download (for example, renaming and moving files). SWDS fetches [`manifest.json`](manifest.json) and updates extensions automatically on demand.
