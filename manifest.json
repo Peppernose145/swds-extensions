@@ -5,6 +5,11 @@
       "type": "script",
       "script": "extensions/game-211820.sh",
       "sha256": "31ecc9d5178e7f3f0bdfb73e2a5403de589251049ab0a892b4c6fcb2ba095f86"
+    },
+    "294100": {
+      "type": "script",
+      "script": "extensions/game-294100.sh",
+      "sha256": "9dd7f5650a137b9565c18590e56d4e818fed52da07f79fe75882e1023f0512e4"
     }
   }
 }
